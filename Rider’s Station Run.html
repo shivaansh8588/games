@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rider’s Station Run</title>
+<meta name="claude:search" content="A children’s chase game. Rider runs through a crowded train station while three playful puppies follow. Arrow keys or big buttons steer and change speed. Top-down arcade runner.">
+<style>
+:root{--bg:#e8f0f8;--ink:#14325c;--btn:#ffcc33;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1d33;--ink:#eaf2ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1d33;--ink:#eaf2ff;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS",system-ui,sans-serif;text-align:center;user-select:none;-webkit-user-select:none}
+h1{font-size:1.4rem;margin:8px 0 4px}
+canvas{display:block;margin:auto;width:min(100%,360px,calc((100vh - 260px)*.643));min-width:220px;border-radius:12px}
+#pad{display:grid;grid-template-columns:repeat(3,76px);gap:6px;justify-content:center;margin:8px}
+button{font:bold 1.2rem inherit;height:52px;border:0;border-radius:14px;background:var(--btn);color:#14325c;touch-action:none}
+</style>
+</head>
+<body>
+<h1>Rider’s Station Run</h1>
+<canvas id="c" width="360" height="560" aria-label="Station chase game"></canvas>
+<div id="levels" style="display:flex;gap:6px;justify-content:center;margin-top:8px"><button data-l="170">Easy</button><button data-l="105">Medium</button><button data-l="68">Hard</button></div>
+<div id="pad">
+<span></span><button data-k="ArrowUp">▲ Fast</button><span></span>
+<button data-k="ArrowLeft">◀</button><button data-k="ArrowDown">▼ Slow</button><button data-k="ArrowRight">▶</button>
+</div>
+<script>
+const g=document.getElementById('c').getContext('2d'),GOAL=1000,keys={};
+let space=170,pups,pupLives,pupSafe,state='start',x,lives,dist,gap,people,spawn,safe,scroll,t=0,last=0;
+function reset(){x=180;lives=3;dist=0;gap=150;people=[];spawn=0;safe=0;scroll=0;pupLives=3;pupSafe=0;pups=[-34,0,34].map(o=>({o,x:180+o,y:420}))}
+function start(){if(state!=='play'){reset();state='play'}}
+function press(k,v){keys[k]=v;if(v)start()}
+addEventListener('keydown',e=>{if(e.key.startsWith('Arrow')||e.key===' '){e.preventDefault();if(!e.repeat)press(e.key,true)}});
+addEventListener('keyup',e=>keys[e.key]=false);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+document.querySelectorAll('#levels button').forEach(b=>b.onclick=()=>{space=+b.dataset.l;state='start';start();b.blur()});
+document.querySelectorAll('#pad button').forEach(b=>{
+ b.onpointerdown=()=>press(b.dataset.k,true);
+ b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[b.dataset.k]=false});
+document.getElementById('c').onpointerdown=start;
+function oval(cx,cy,rx,ry,c){g.fillStyle=c;g.beginPath();g.ellipse(cx,cy,rx,ry,0,0,7);g.fill()}
+function text(s,cx,cy,size,c){g.font='bold '+size+'px Trebuchet MS,sans-serif';g.textAlign='center';g.fillStyle=c;g.fillText(s,cx,cy)}
+function person(px,py,shirt,hair,step){
+ const s=Math.sin(step)*6;
+ oval(px-6,py+12+s,4,6,'#333');oval(px+6,py+12-s,4,6,'#333');
+ oval(px,py,16,12,shirt);oval(px,py-3,9,9,hair)}
+function pup(px,py,fur,ear,i){
+ const b=Math.sin(t*14+i*2)*3;py+=b;
+ oval(px,py+22,3,9,ear);
+ oval(px,py+8,11,15,fur);
+ oval(px,py-9,12,11,fur);
+ oval(px-12,py-9,5,9,ear);oval(px+12,py-9,5,9,ear);
+ oval(px,py-17,5,4,'#fff');oval(px,py-20,2.5,2,'#222');
+ oval(px-5,py-11,2,2,'#222');oval(px+5,py-11,2,2,'#222')}
+function update(dt){
+ const speed=keys.ArrowUp?5.5:keys.ArrowDown?2:3.6;
+ x+=((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*4.5*dt;
+ x=Math.max(62,Math.min(298,x));
+ scroll+=speed*dt;dist+=speed*dt/8;safe-=dt;
+ gap=Math.min(230,gap+(speed-3.7)*.35*dt);
+ spawn-=speed*dt;
+ if(spawn<0){spawn=space;people.push({x:60+Math.random()*240,y:-20,c:['#d94f70','#3a9d6b','#8657c5','#e07b24','#2b7bbb'][Math.random()*5|0],h:['#3b2416','#111','#c98b2e','#999'][Math.random()*4|0],d:Math.random()*.8-.4})}
+ for(const p of people){
+  p.y+=speed*dt;p.x=Math.max(60,Math.min(300,p.x+p.d*dt));
+  if(!p.hit&&safe<0&&Math.abs(p.x-x)<26&&Math.abs(p.y-250)<22){p.hit=true;lives--;safe=80}}
+ pups.forEach((q,i)=>{
+  q.y=270+gap+(i===1?0:14);
+  const near=people.find(p=>p.y>q.y-75&&p.y<q.y+15&&Math.abs(p.x-q.x)<30);
+  const to=near?q.x+(near.x>q.x?-40:40):x+q.o;
+  q.x+=Math.max(-2.6*dt,Math.min(2.6*dt,to-q.x));
+  q.x=Math.max(58,Math.min(302,q.x));
+  for(const p of people)if(!p.pup&&pupSafe<=0&&Math.abs(p.x-q.x)<22&&Math.abs(p.y-q.y)<20){p.pup=true;pupLives--;pupSafe=90}});
+ pupSafe-=dt;
+ people=people.filter(p=>p.y<590);
+ if(gap<=30){lives--;gap=160;safe=120;people=people.filter(p=>p.y<100)}
+ if(lives<=0){lives=0;state='lost'}
+ else if(pupLives<=0||dist>=GOAL){pupLives=Math.max(0,pupLives);state='won'}}
+function draw(){
+ g.fillStyle='#c9ced6';g.fillRect(0,0,360,560);
+ g.strokeStyle='#b4bac4';g.lineWidth=2;
+ for(let y=scroll%60-60;y<560;y+=60){g.beginPath();g.moveTo(40,y);g.lineTo(320,y);g.stroke()}
+ g.fillStyle='#5a4a3c';g.fillRect(0,0,40,560);g.fillRect(320,0,40,560);
+ g.fillStyle='#8d8d8d';for(const rx of[8,28,328,348])g.fillRect(rx,0,4,560);
+ g.fillStyle='#ffcc33';g.fillRect(40,0,7,560);g.fillRect(313,0,7,560);
+ const train=250-(GOAL-dist)*8;
+ if(train>-90){g.fillStyle='#d62f3c';g.fillRect(48,train-90,264,80);g.fillStyle='#bfe6ff';for(let i=0;i<5;i++)g.fillRect(60+i*50,train-75,38,30);text('Train',180,train-20,20,'#fff')}
+ for(const p of people)person(p.x,p.y,p.c,p.h,t*6+p.x);
+ g.globalAlpha=safe>0&&(t*10|0)%2?.4:1;
+ person(x,250,'#1565c0','#5b3a1e',t*(keys.ArrowUp?20:12));
+ g.globalAlpha=1;text('Rider',x,225,16,'#14325c');
+ g.globalAlpha=pupSafe>0&&(t*10|0)%2?.4:1;
+ [['#c98a4b','#7a4a22'],['#f4f1ea','#555'],['#8f8f9c','#4d4d5a']].forEach((c,i)=>pup(pups[i].x,pups[i].y,c[0],c[1],i));
+ g.globalAlpha=1;
+ g.fillStyle='#14325c';g.fillRect(0,0,360,34);
+ text('Rider '+'❤'.repeat(lives),55,23,15,'#ff8a96');
+ text('Pups '+'❤'.repeat(pupLives),308,23,15,'#ffcc33');
+ text(Math.max(0,GOAL-dist|0)+' m',180,23,16,'#fff');
+ if(state!=='play'){
+  g.fillStyle='rgba(20,50,92,.88)';g.fillRect(20,170,320,200);
+  text(state==='won'?'You made it, Rider! 🎉':state==='lost'?'The pups got you! 🐶':'The pups are coming!',180,220,22,'#ffcc33');
+  text('◀ ▶ turn   ▲ fast   ▼ slow',180,265,17,'#fff');
+  text('Don’t touch the people!',180,295,17,'#fff');
+  text('Choose Easy, Medium or Hard below',180,340,16,'#fff')}}
+function loop(ms){
+ const dt=Math.min(3,(ms-last)/16.67);last=ms;t=ms/1000;
+ if(state==='play')update(dt);
+ draw();requestAnimationFrame(loop)}
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
